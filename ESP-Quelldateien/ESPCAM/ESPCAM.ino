@@ -7,7 +7,7 @@
 
 // ───────────── Einstellungen ─────────────
 
-const char* WIFI_SSID      = "FRITZ!Box 7560 PS";
+const char* WIFI_SSID      = "Netzwerk Projektarbeit";
 const char* WIFI_PASS      = "94753650340546116897";
 const char* PI_IP      = "192.168.188.142";   // gleiche IP für MQTT UND Upload
 const uint16_t HTTP_PORT   = 3000;

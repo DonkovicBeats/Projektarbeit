@@ -8,7 +8,7 @@
 
 // ───────────── Einstellungen ─────────────
 
-const char* WIFI_SSID      = "FRITZ!Box 7560 PS";
+const char* WIFI_SSID      = "Netzwerk Projektarbeit";
 const char* WIFI_PASS      = "94753650340546116897";
 const char* MQTT_HOST      = "192.168.188.142";   // IP des Pi (hostname -I)
 const char* MQTT_USER      = "esp-sensor";
