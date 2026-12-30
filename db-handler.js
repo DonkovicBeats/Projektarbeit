@@ -86,3 +86,19 @@ export function getHistory(sinceIso) {
   return historyStmt.all(sinceIso).reverse();   // umdrehen → älteste zuerst
 }
 
+// ───────────── Verlauf für Weboberfläche ─────────────
+
+const recentStmt = db.prepare(`
+  SELECT id, snapshot_id, ts_utc, trigger_source, mode, image_path,
+         temp_c, humidity_pct, soil_moisture_pct, soil_raw_mv,
+         model, health_status, watering, urgency,
+         result_json, tokens_in, tokens_out, error
+  FROM snapshots
+  ORDER BY ts_utc DESC
+  LIMIT ?
+`);
+
+export function getRecentSnapshots(limit = 200) {
+  return recentStmt.all(limit);
+}
+

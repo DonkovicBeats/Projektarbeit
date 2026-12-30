@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gewächshaus-Überwachung</title>
+  <style>
+    :root {
+      --bg: #f4f6f4;
+      --card: #ffffff;
+      --border: #dce3dc;
+      --text: #1c241e;
+      --muted: #5b695e;
+      --accent: #2e7d32;
+      --accent-soft: #e8f5e9;
+      --warn: #b26a00;
+      --warn-soft: #fff4e5;
+      --danger: #c62828;
+      --danger-soft: #fdecea;
+      --info: #1565c0;
+      --info-soft: #e3f2fd;
+      --temp: #d9534f;
+      --hum: #2b7de9;
+      --soil: #2e8b57;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .wrap {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 18px 16px 40px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+
+    header.card {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 { margin: 0; font-size: 1.35rem; }
+    h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: #eef2ee;
+      color: var(--text);
+    }
+    .badge.ok     { background: var(--accent-soft); color: var(--accent); }
+    .badge.warn   { background: var(--warn-soft);   color: var(--warn); }
+    .badge.danger { background: var(--danger-soft); color: var(--danger); }
+    .badge.info   { background: var(--info-soft);   color: var(--info); }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 8px 13px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: #f0f4f0; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover:not(:disabled) { background: #256628; }
+    button.active {
+      background: var(--text);
+      border-color: var(--text);
+      color: #fff;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .toast {
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-left: auto;
+    }
+
+    .grid-main {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 16px;
+    }
+    @media (max-width: 880px) {
+      .grid-main { grid-template-columns: 1fr; }
+    }
+
+    .photo-box {
+      background: #141916;
+      border-radius: 10px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #9aa89d;
+      font-size: 0.92rem;
+    }
+    .photo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .kpi {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #fafcfa;
+    }
+    .kpi .label { font-size: 0.78rem; color: var(--muted); }
+    .kpi .val   { font-size: 1.35rem; font-weight: 700; margin-top: 2px; }
+    .kpi .extra { font-size: 0.76rem; color: var(--muted); }
+
+    .meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .ai-section { margin-top: 12px; }
+    .ai-section h3 {
+      margin: 0 0 4px;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .ai-section p { margin: 0; font-size: 0.94rem; }
+    .ai-section ul { margin: 4px 0 0; padding-left: 18px; font-size: 0.93rem; }
+    .ai-section li { margin-bottom: 3px; }
+
+    .notice {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-size: 0.88rem;
+    }
+
+    .chart-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+
+    .chart-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+    svg.chart {
+      width: 100%;
+      min-width: 560px;
+      height: 270px;
+      display: block;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: #f3f7f3; }
+    tbody tr.selected { background: var(--accent-soft); }
+    .table-wrap { overflow-x: auto; max-height: 360px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="card">
+      <div>
+        <h1 id="plantTitle">Pflanzenüberwachung</h1>
+        <div class="sub" id="plantSub">Lade Status …</div>
+      </div>
+      <div class="status-row" id="statusBadges"></div>
+    </header>
+
+    <section class="card">
+      <div class="controls">
+        <button class="primary" onclick="trigger('komplett')">Voller Snapshot (ENTER)</button>
+        <button onclick="trigger('ki_test')">KI-Test ohne Speichern (g)</button>
+        <button onclick="trigger('ohne_ki')">Foto + Messung ohne KI (d)</button>
+        <button onclick="trigger('nur_sensoren')">Nur Messung (m)</button>
+        <button id="btnShowTest" style="display:none" onclick="selectTestRun()">Letzten Testlauf zeigen</button>
+        <span class="toast" id="toast"></span>
+      </div>
+    </section>
+
+    <section class="grid-main">
+      <div class="card">
+        <div class="meta-bar">
+          <strong id="detailHeader">Aktueller Snapshot</strong>
+          <span id="detailMeta">–</span>
+        </div>
+        <div class="photo-box" id="photoBox">Kein Bild vorhanden</div>
+        <div class="kpis">
+          <div class="kpi">
+            <div class="label">Temperatur</div>
+            <div class="val" id="kpiTemp">–</div>
+            <div class="extra">AHT20</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Luftfeuchte</div>
+            <div class="val" id="kpiHum">–</div>
+            <div class="extra">relativ</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Bodenfeuchte</div>
+            <div class="val" id="kpiSoil">–</div>
+            <div class="extra" id="kpiSoilMv">–</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="aiCard">
+        <h2>KI-Auswertung</h2>
+        <div class="sub">Noch keine Daten geladen.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="chart-head">
+        <div>
+          <h2 style="margin-bottom:4px">Zeitverlauf der Sensordaten</h2>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--temp)"></i>Temperatur (°C, linke Achse)</span>
+            <span><i class="dot" style="background:var(--hum)"></i>Luftfeuchte (%, rechte Achse)</span>
+            <span><i class="dot" style="background:var(--soil)"></i>Bodenfeuchte (%, rechte Achse)</span>
+          </div>
+        </div>
+        <div class="controls">
+          <button class="range-btn active" data-hours="24" onclick="setRange(24)">24 h</button>
+          <button class="range-btn" data-hours="168" onclick="setRange(168)">7 Tage</button>
+          <button class="range-btn" data-hours="0" onclick="setRange(0)">Alle</button>
+        </div>
+      </div>
+      <div class="chart-wrap" id="chartContainer"></div>
+    </section>
+
+    <section class="card">
+      <h2>Snapshot-Verlauf (Zeile anklicken für Details)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Zeitpunkt</th>
+              <th>Modus</th>
+              <th>Auslöser</th>
+              <th>Temp</th>
+              <th>Luft</th>
+              <th>Boden</th>
+              <th>Zustand</th>
+              <th>Gießen</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let allSnapshots = [];
+    let latestTestRun = null;
+    let selectedKey = null; // "test" oder snapshot_id
+    let rangeHours = 24;
+    let activeSnapshotRunning = false;
+
+    const HEALTH_MAP = {
+      gesund:           { text: "GESUND",           cls: "ok" },
+      leicht_gestresst: { text: "LEICHT GESTRESST", cls: "warn" },
+      krank:            { text: "KRANK",            cls: "danger" },
+      kritisch:         { text: "KRITISCH",         cls: "danger" },
+      unbekannt:        { text: "UNBEKANNT",        cls: "" },
+    };
+
+    const WATER_MAP = {
+      nicht_giessen: { text: "nicht gießen",  cls: "ok" },
+      beobachten:    { text: "beobachten",    cls: "warn" },
+      giessen:       { text: "JETZT GIESSEN", cls: "danger" },
+      unbekannt:     { text: "unbekannt",     cls: "" },
+    };
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[c]);
+    }
+
+    function fmtDate(iso) {
+      if (!iso) return "–";
+      return new Date(iso).toLocaleString("de-DE", {
+        day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+      });
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return "–";
+      return new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function fmtNum(v, unit, digits = 1) {
+      return v == null ? "–" : `${Number(v).toFixed(digits)} ${unit}`;
+    }
+
+    async function trigger(mode) {
+      const toast = document.getElementById("toast");
+      toast.textContent = "Starte Snapshot …";
+      try {
+        const res = await fetch("/api/trigger", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.textContent = `Fehler: ${data.error || res.status}`;
+          return;
+        }
+        toast.textContent = `Snapshot ${data.id || ""} gestartet (${mode}) …`;
+        selectedKey = mode === "ki_test" ? "test" : null;
+        await refresh();
+      } catch (e) {
+        toast.textContent = `Verbindungsfehler: ${e.message}`;
+      }
+    }
+
+    function setRange(hours) {
+      rangeHours = hours;
+      document.querySelectorAll(".range-btn").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.hours) === hours);
+      });
+      renderChart();
+    }
+
+    function selectSnapshot(snapshotId) {
+      selectedKey = snapshotId;
+      renderDetail();
+      renderTable();
+    }
+
+    function selectTestRun() {
+      selectedKey = "test";
+      renderDetail();
+      renderTable();
+    }
+
+    function getSelected() {
+      if (selectedKey === "test" && latestTestRun) return latestTestRun;
+      if (selectedKey) {
+        const found = allSnapshots.find((s) => s.snapshot_id === selectedKey);
+        if (found) return found;
+      }
+      return allSnapshots[0] || latestTestRun || null;
+    }
+
+    function renderStatus(st) {
+      document.getElementById("plantTitle").textContent =
+        `Gewächshaus: ${st.plant?.species || "Pflanze"}`;
+      document.getElementById("plantSub").textContent =
+        `Phase: ${st.plant?.stage || "–"} · Standort: ${st.plant?.location || "–"} · ` +
+        `Tagfenster heute: ${fmtTime(st.day_window?.start)}–${fmtTime(st.day_window?.end)} Uhr`;
+
+      const badges = [];
+      badges.push(`<span class="badge ${st.mqtt_connected ? "ok" : "danger"}">` +
+                  `MQTT: ${st.mqtt_connected ? "verbunden" : "getrennt"}</span>`);
+      badges.push(`<span class="badge info">${st.is_daytime ? "Tagmodus" : "Nachtmodus"}</span>`);
+      if (st.active_snapshot) {
+        badges.push(`<span class="badge warn">Läuft: ${esc(st.active_snapshot.id)} (${esc(st.active_snapshot.mode)})</span>`);
+      } else {
+        badges.push(`<span class="badge">Nächster Auto: ${fmtDate(st.next_run_at)}</span>`);
+      }
+      document.getElementById("statusBadges").innerHTML = badges.join("");
+
+      activeSnapshotRunning = Boolean(st.active_snapshot);
+      document.querySelectorAll(".controls button[onclick^='trigger']").forEach((btn) => {
+        btn.disabled = activeSnapshotRunning || !st.mqtt_connected;
+      });
+      document.getElementById("btnShowTest").style.display = st.has_test_run ? "" : "none";
+    }
+
+    function renderDetail() {
+      const s = getSelected();
+      const photoBox = document.getElementById("photoBox");
+      const aiCard = document.getElementById("aiCard");
+
+      if (!s) {
+        document.getElementById("detailHeader").textContent = "Noch kein Snapshot vorhanden";
+        document.getElementById("detailMeta").textContent = "–";
+        photoBox.textContent = "Kein Bild vorhanden";
+        aiCard.innerHTML = "<h2>KI-Auswertung</h2><div class='sub'>Starte oben einen Snapshot.</div>";
+        return;
+      }
+
+      document.getElementById("detailHeader").textContent =
+        s.is_test ? `TESTLAUF · ${s.snapshot_id}` : `Snapshot #${s.id} · ${s.snapshot_id}`;
+      document.getElementById("detailMeta").textContent =
+        `${fmtDate(s.ts_utc)} · ${s.trigger_source} · ${s.mode}`;
+
+      photoBox.innerHTML = s.image_url
+        ? `<img src="${esc(s.image_url)}" alt="Pflanzenfoto ${esc(s.snapshot_id)}" />`
+        : "Kein Bild für diesen Snapshot";
+
+      document.getElementById("kpiTemp").textContent   = fmtNum(s.temp_c, "°C", 1);
+      document.getElementById("kpiHum").textContent    = fmtNum(s.humidity_pct, "%", 0);
+      document.getElementById("kpiSoil").textContent   = fmtNum(s.soil_moisture_pct, "%", 0);
+      document.getElementById("kpiSoilMv").textContent = s.soil_raw_mv != null ? `${s.soil_raw_mv} mV` : "–";
+
+      if (!s.ai) {
+        aiCard.innerHTML = `
+          <h2>KI-Auswertung</h2>
+          <div class="sub">Für diesen Snapshot liegt keine KI-Auswertung vor (Modus: ${esc(s.mode)}).</div>
+          ${s.error ? `<div class="notice">Hinweis: ${esc(s.error)}</div>` : ""}
+        `;
+        return;
+      }
+
+      const r = s.ai;
+      const h = HEALTH_MAP[r.health_status] || { text: r.health_status, cls: "" };
+      const w = WATER_MAP[r.watering] || { text: r.watering, cls: "" };
+      const conf = r.confidence != null ? `${Math.round(r.confidence * 100)} %` : "–";
+
+      const listHtml = (arr) => arr?.length
+        ? `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+        : `<p>–</p>`;
+
+      aiCard.innerHTML = `
+        <div class="meta-bar">
+          <h2 style="margin:0">KI-Auswertung</h2>
+          <span>${esc(s.model || "")} · ${s.tokens_in ?? "–"} in / ${s.tokens_out ?? "–"} out</span>
+        </div>
+        <div class="status-row">
+          <span class="badge ${h.cls}">Zustand: ${esc(h.text)}</span>
+          <span class="badge ${w.cls}">Gießen: ${esc(w.text)}</span>
+          <span class="badge">Dringlichkeit: ${esc(r.urgency)}</span>
+          <span class="badge">Konfidenz: ${conf}</span>
+          ${r.image_quality_ok === false ? `<span class="badge danger">Bildqualität mangelhaft</span>` : ""}
+          ${s.is_test ? `<span class="badge info">Nicht gespeichert (Taste g)</span>` : ""}
+        </div>
+
+        <div class="ai-section"><h3>Erkannte Pflanze</h3><p>${esc(r.plant_identified)}</p></div>
+        <div class="ai-section"><h3>Beobachtung</h3><p>${esc(r.observations)}</p></div>
+        <div class="ai-section"><h3>Erkannte Probleme</h3>${listHtml(r.detected_issues)}</div>
+        <div class="ai-section"><h3>Sensorbewertung</h3><p>${esc(r.sensor_assessment)}</p></div>
+        <div class="ai-section"><h3>Verlauf</h3><p>${esc(r.trend_assessment)}</p></div>
+        <div class="ai-section"><h3>Empfehlung</h3><p>${esc(r.recommendation)}</p></div>
+        <div class="ai-section"><h3>Maßnahmen</h3>${listHtml(r.actions)}</div>
+        ${s.error ? `<div class="notice">Hinweis: ${esc(s.error)}</div>` : ""}
+      `;
+    }
+
+    function renderChart() {
+      const container = document.getElementById("chartContainer");
+      const now = Date.now();
+      const filtered = allSnapshots
+        .filter((s) => rangeHours === 0 || (now - new Date(s.ts_utc).getTime()) <= rangeHours * 3600 * 1000)
+        .slice()
+        .reverse(); // älteste zuerst
+
+      if (filtered.length < 2) {
+        container.innerHTML = `<div class="sub">Für den gewählten Zeitraum liegen weniger als 2 Messpunkte vor.</div>`;
+        return;
+      }
+
+      const W = 900, H = 260;
+      const pad = { top: 16, right: 48, bottom: 32, left: 48 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      const times = filtered.map((d) => new Date(d.ts_utc).getTime());
+      const minT = Math.min(...times);
+      const maxT = Math.max(...times);
+      const spanT = Math.max(maxT - minT, 1);
+
+      const temps = filtered.map((d) => d.temp_c).filter((v) => v != null);
+      const tMin = temps.length ? Math.floor(Math.min(...temps, 10) - 2) : 0;
+      const tMax = temps.length ? Math.ceil(Math.max(...temps, 30) + 2) : 40;
+      const tSpan = Math.max(tMax - tMin, 1);
+
+      const xOf = (ms) => pad.left + ((ms - minT) / spanT) * plotW;
+      const yTemp = (v) => pad.top + (1 - (v - tMin) / tSpan) * plotH;
+      const yPct  = (v) => pad.top + (1 - Math.max(0, Math.min(100, v)) / 100) * plotH;
+
+      const buildPath = (getter, yFn) => {
+        let d = "";
+        filtered.forEach((row) => {
+          const val = getter(row);
+          if (val == null) return;
+          const x = xOf(new Date(row.ts_utc).getTime()).toFixed(1);
+          const y = yFn(val).toFixed(1);
+          d += (d ? " L " : "M ") + `${x} ${y}`;
+        });
+        return d;
+      };
+
+      // Horizontale Gitterlinien (0, 25, 50, 75, 100 % rechts, passend skaliert links)
+      let grid = "";
+      for (let i = 0; i <= 4; i++) {
+        const frac = i / 4;
+        const y = (pad.top + (1 - frac) * plotH).toFixed(1);
+        const pctLabel = Math.round(frac * 100);
+        const tempLabel = (tMin + frac * tSpan).toFixed(0);
+        grid += `
+          <line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#e6ece6" />
+          <text x="${pad.left - 8}" y="${Number(y) + 4}" text-anchor="end" font-size="11" fill="#d9534f">${tempLabel}°C</text>
+          <text x="${W - pad.right + 8}" y="${Number(y) + 4}" text-anchor="start" font-size="11" fill="#5b695e">${pctLabel}%</text>
+        `;
+      }
+
+      // 5 Zeitmarken auf der X-Achse
+      let xLabels = "";
+      for (let i = 0; i <= 4; i++) {
+        const ms = minT + (spanT * i) / 4;
+        const x = xOf(ms).toFixed(1);
+        const lbl = new Date(ms).toLocaleString("de-DE", {
+          day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+        });
+        xLabels += `<text x="${x}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#5b695e">${lbl}</text>`;
+      }
+
+      // Klickbare Punkte für Bodenfeuchte (laden den Snapshot oben)
+      let dots = "";
+      filtered.forEach((row) => {
+        const x = xOf(new Date(row.ts_utc).getTime()).toFixed(1);
+        if (row.soil_moisture_pct != null) {
+          const y = yPct(row.soil_moisture_pct).toFixed(1);
+          dots += `<circle cx="${x}" cy="${y}" r="4" fill="#2e8b57" style="cursor:pointer"
+                     onclick="selectSnapshot('${esc(row.snapshot_id)}')">
+                     <title>${fmtDate(row.ts_utc)} | Temp: ${fmtNum(row.temp_c,"°C")} | Luft: ${fmtNum(row.humidity_pct,"%",0)} | Boden: ${fmtNum(row.soil_moisture_pct,"%",0)}</title>
+                   </circle>`;
+        }
+      });
+
+      container.innerHTML = `
+        <svg class="chart" viewBox="0 0 ${W} ${H}">
+          ${grid}
+          ${xLabels}
+          <path d="${buildPath((r) => r.humidity_pct, yPct)}"      fill="none" stroke="#2b7de9" stroke-width="2" />
+          <path d="${buildPath((r) => r.soil_moisture_pct, yPct)}" fill="none" stroke="#2e8b57" stroke-width="2.5" />
+          <path d="${buildPath((r) => r.temp_c, yTemp)}"           fill="none" stroke="#d9534f" stroke-width="2" />
+          ${dots}
+        </svg>
+      `;
+    }
+
+    function renderTable() {
+      const body = document.getElementById("historyBody");
+      const currentSel = getSelected();
+
+      if (!allSnapshots.length) {
+        body.innerHTML = `<tr><td colspan="9" class="sub">Noch keine Einträge in der Datenbank.</td></tr>`;
+        return;
+      }
+
+      body.innerHTML = allSnapshots.map((s) => {
+        const isSel = currentSel && !currentSel.is_test && currentSel.snapshot_id === s.snapshot_id;
+        const h = HEALTH_MAP[s.health_status];
+        const w = WATER_MAP[s.watering];
+        return `
+          <tr class="${isSel ? "selected" : ""}" onclick="selectSnapshot('${esc(s.snapshot_id)}')">
+            <td>#${s.id}</td>
+            <td>${fmtDate(s.ts_utc)}</td>
+            <td>${esc(s.mode)}</td>
+            <td>${esc(s.trigger_source)}</td>
+            <td>${fmtNum(s.temp_c, "°C", 1)}</td>
+            <td>${fmtNum(s.humidity_pct, "%", 0)}</td>
+            <td>${fmtNum(s.soil_moisture_pct, "%", 0)}</td>
+            <td>${h ? `<span class="badge ${h.cls}">${esc(h.text)}</span>` : "–"}</td>
+            <td>${w ? `<span class="badge ${w.cls}">${esc(w.text)}</span>` : "–"}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function refresh() {
+      try {
+        const [stRes, snRes] = await Promise.all([
+          fetch("/api/status"),
+          fetch("/api/snapshots?limit=200"),
+        ]);
+        const st = await stRes.json();
+        const sn = await snRes.json();
+
+        allSnapshots = sn.snapshots || [];
+        latestTestRun = sn.test_run || null;
+
+        renderStatus(st);
+        renderDetail();
+        renderChart();
+        renderTable();
+
+        if (!st.active_snapshot && document.getElementById("toast").textContent.includes("gestartet")) {
+          document.getElementById("toast").textContent = "Snapshot abgeschlossen.";
+        }
+      } catch (e) {
+        document.getElementById("toast").textContent = `Server nicht erreichbar (${e.message})`;
+      }
+    }
+
+    refresh();
+    setInterval(() => refresh(), 5000);
+  </script>
+</body>
+</html>

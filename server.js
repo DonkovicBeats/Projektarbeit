@@ -13,7 +13,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const SunCalc = require("suncalc");
-import { saveSnapshot, getHistory } from "./db-handler.js";
+import { saveSnapshot, getHistory, getRecentSnapshots } from "./db-handler.js";
 
 
 
@@ -131,6 +131,87 @@ app.post("/upload", express.raw({ type: "image/jpeg", limit: "5mb" }), (req, res
 
   log(`Bild erhalten (${(jpeg.length / 1024).toFixed(0)} KB)`);
   checkComplete();
+});
+
+//Von Web-UI Vorbereitung
+const PUBLIC_DIR = path.join(PROJECT_DIR, "public");
+app.use(express.json());
+app.use(express.static(PUBLIC_DIR));
+app.use("/captures", express.static(CAPTURES_DIR));
+
+function formatRowForWeb(r) {
+  let aiResult = null;
+  if (r.result_json) {
+    try { aiResult = JSON.parse(r.result_json); } catch {}
+  }
+  return {
+    id:                r.id,
+    snapshot_id:       r.snapshot_id,
+    ts_utc:            r.ts_utc,
+    trigger_source:    r.trigger_source,
+    mode:              r.mode,
+    is_test:           Boolean(r.is_test),
+    image_url:         r.is_test
+                         ? `/api/test-image?id=${encodeURIComponent(r.snapshot_id)}`
+                         : (r.image_path ? `/captures/${path.basename(r.image_path)}` : null),
+    temp_c:            r.temp_c,
+    humidity_pct:      r.humidity_pct,
+    soil_moisture_pct: r.soil_moisture_pct,
+    soil_raw_mv:       r.soil_raw_mv,
+    model:             r.model,
+    health_status:     r.health_status,
+    watering:          r.watering,
+    urgency:           r.urgency,
+    tokens_in:         r.tokens_in,
+    tokens_out:        r.tokens_out,
+    error:             r.error,
+    ai:                aiResult,
+  };
+}
+
+// Aktueller Systemstatus
+app.get("/api/status", (req, res) => {
+  const w = dayWindow();
+  res.json({
+    plant:          CFG.plant,
+    mqtt_connected: mq.connected,
+    active_snapshot: current
+      ? { id: current.id, mode: current.mode, label: MODES[current.mode].label, started_at: current.startedAt.toISOString() }
+      : null,
+    next_run_at:    nextRunAt ? nextRunAt.toISOString() : null,
+    is_daytime:     isDaytime(),
+    day_window:     { start: w.start.toISOString(), end: w.end.toISOString() },
+    has_test_run:   Boolean(lastTestRun),
+  });
+});
+
+// Verlauf + ggf. letzter Testlauf (g)
+app.get("/api/snapshots", (req, res) => {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 500);
+  const rows = getRecentSnapshots(limit).map(formatRowForWeb);
+  res.json({
+    snapshots: rows,
+    test_run:  lastTestRun ? formatRowForWeb(lastTestRun) : null,
+  });
+});
+
+// Bild des letzten ungespeicherten Testlaufs (Taste g)
+app.get("/api/test-image", (req, res) => {
+  if (!lastTestRun?.image_buffer) return res.sendStatus(404);
+  res.set("Content-Type", "image/jpeg");
+  res.set("Cache-Control", "no-store");
+  res.send(lastTestRun.image_buffer);
+});
+
+// Manuellen Snapshot über das Web-UI auslösen
+app.post("/api/trigger", (req, res) => {
+  const mode = req.body?.mode;
+  if (!MODES[mode]) return res.status(400).json({ error: "Unbekannter Modus" });
+  if (current)      return res.status(409).json({ error: `Snapshot ${current.id} läuft noch` });
+  if (!mq.connected) return res.status(503).json({ error: "MQTT nicht verbunden" });
+
+  manualSnapshot(mode);
+  res.status(202).json({ ok: true, id: current?.id, mode });
 });
 
 // Abgebrochene Uploads kurz melden statt langem Fehlertext
@@ -266,6 +347,9 @@ function enqueue(job) {
   queue = queue.then(job).catch((e) => log(`Fehler in der Auswertung: ${e.message}`));
 }
 
+// Speichert den letzten ungespeicherten Testlauf (Taste g) fürs Web-UI
+let lastTestRun = null;
+
 async function processSnapshot(snap, missing) {
   const m = MODES[snap.mode];
 
@@ -315,9 +399,19 @@ async function processSnapshot(snap, missing) {
       tokens_in:     usage.promptTokenCount ?? null,
       // Thinking-Tokens werden als Output abgerechnet → mitzählen
       tokens_out:    (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0),
-    });
+    })
+    // Speichert den letzten ungespeicherten Testlauf (Taste g) fürs Web-UI
+    let lastTestRun = null;;
 
     const id = m.save ? saveSnapshot(row) : null;   // Taste g: id bleibt null
+    if (!m.save) {
+      lastTestRun = {
+        ...row,
+        id: null,
+        is_test: true,
+        image_buffer: snap.image,
+      };
+    }
     printResult(id, snap, result, row, history.length);
 
   } catch (e) {
